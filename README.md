@@ -6,7 +6,7 @@ CSC 211H Honors Project by Hein Khant Sie
 
 I wanted to plan my BMCC schedule early, even when a section didn't have an instructor listed yet. I could look through older schedules myself, but it took time to compare the meeting days and start times for each course. I built this app to make that comparison for me.
 
-## Project Description
+## What it does
 
 BMCC Instructor Predictor is a C++ desktop app built with Qt and SQLite. A student can search for a course or enter several planned classes to preview a weekly schedule. For a scheduled class, the app suggests a possible instructor and shows the past section behind that suggestion. The actual assignment can change from semester to semester.
 
@@ -17,14 +17,26 @@ BMCC Instructor Predictor is a C++ desktop app built with Qt and SQLite. A stude
 3. Rank sections with matching meeting days first, then rank by the smallest start-time difference. Use the selected instruction types to break remaining ties.
 4. In the schedule preview, show the top match with its historical semester, days, and start time. An asynchronous class appears in the list without a time-based prediction.
 
-## Challenges
+## Challenges I ran into
 
 At first, Qt connected to a different copy of the SQLite database. The connection succeeded, but my search failed because that copy was missing a column. Printing the full database path helped me see which file the app was opening and connect it to the one that contained my course records.
 
-## Accomplishment
+## Accomplishments I'm proud of
 
-I learned how to build an interface with Qt, store course sections in SQLite, and connect the two in C++. Seeing a search return the same instructor and meeting time I had entered in the database helped me verify that the whole process worked.
+- I built a weekly preview that shows several planned courses together and lists asynchronous classes separately.
+- I made each instructor prediction traceable. A student can see which past section the app used and how closely its schedule matches their plan.
+
+## What I learned
+
+I learned how to build a desktop interface with Qt Widgets and use SQL to search SQLite from C++. Debugging the database connection taught me to check both the file path and the results. Searching for CSC 215 on Tuesday and Thursday at 9:00 AM gave me a concrete test because I could compare the result with Mikhail Veyler’s Fall 2026 section.
+
+## Built with
+
+- C++
+- Qt Widgets and Qt SQL
+- SQLite
+- Qt Creator and CMake
 
 ## Future Direction
 
-I want to make the schedule preview easier to use. Instead of asking students to type each class in a specific format, I would add a form where they can choose meeting days, enter times, or mark a class as asynchronous. I would also like to compare several semesters so students can see how often an instructor taught the same time slot.
+I want to make it easier to enter a schedule. I would add a form where students can choose meeting days and times or check an asynchronous option, so they can build a preview without memorizing a text format.
