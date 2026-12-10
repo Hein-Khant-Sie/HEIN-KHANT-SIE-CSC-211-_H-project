@@ -1,0 +1,9 @@
+build*/
+.qtcreator/
+*.user
+.DS_Store
+/CSCInstructorHistory
+*.sqbpro
+*.db-wal
+*.db-shm
+*.db-journal
