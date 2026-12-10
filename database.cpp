@@ -39,7 +39,7 @@ bool Database::insertSection(const QString & course,
 Database::Database()
 {
     db = QSqlDatabase::addDatabase("QSQLITE");
-    db.setDatabaseName("/Users/heinkhantsie/Downloads/CSCInstructorHistory/courses.db");
+    db.setDatabaseName("/Users/heinkhantsie/HEIN-KHANT-SIE-CSC-211-_H-project/CSCInstructorHistory/courses.db");
 }
 
 bool Database::connectDatabase()
@@ -95,9 +95,8 @@ std::vector<CourseSection> Database::searchSections(
         "FROM sections "
         "WHERE course_code = ? "
         "AND semester = ? "
-        "AND ABS(start_time - ?) <= 60 "
-        "ORDER BY CASE WHEN days = ? THEN 0 ELSE 1 END, "
-        "ABS(start_time - ?) ASC"
+        "AND days = ? "
+        "ORDER BY ABS(start_time - ?) ASC"
         );
     if (!selectedTypes.isEmpty()) {
         QStringList placeholders;
@@ -118,7 +117,6 @@ std::vector<CourseSection> Database::searchSections(
 
     query.addBindValue(course);
     query.addBindValue(previousSemester);
-    query.addBindValue(startTime);
     query.addBindValue(days);
     query.addBindValue(startTime);
 
