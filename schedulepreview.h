@@ -7,7 +7,7 @@
 class QGraphicsScene;
 class QGraphicsView;
 class QLabel;
-class QPlainTextEdit;
+class QCheckBox; class QLineEdit; class QPushButton; class QTimeEdit;
 class QTableWidget;
 
 class SchedulePreview : public QDialog
@@ -19,6 +19,16 @@ public:
                     QWidget *parent = nullptr);
 
 private:
+    // A class the user plans to take this semester
+    struct PlannedClass {
+        QString course;
+        QStringList days;   // empty for an online class
+        int startTime;
+        int endTime;
+    };
+
+    void addClass();
+    void clearClasses();
     void updatePreview();
     void drawWeek();
     void addResult(const QString &course,
@@ -29,7 +39,13 @@ private:
     QString historySemester;
     QStringList selectedTypes;
 
-    QPlainTextEdit *input;
+    QList<PlannedClass> classes;
+
+    QLineEdit *courseInput;
+    QList<QPushButton *> dayBoxes;
+    QTimeEdit *startInput;
+    QTimeEdit *endInput;
+    QCheckBox *onlineBox;
     QLabel *status;
     QGraphicsScene *scene;
     QGraphicsView *calendar;

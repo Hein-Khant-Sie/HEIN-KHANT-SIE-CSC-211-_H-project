@@ -3,18 +3,22 @@
 
 #include <QAbstractItemView>
 #include <QBrush>
+#include <QCheckBox>
 #include <QColor>
+#include <QFormLayout>
 #include <QGraphicsScene>
 #include <QGraphicsTextItem>
 #include <QGraphicsView>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QPen>
-#include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QTableWidget>
 #include <QTime>
+#include <QTimeEdit>
 #include <QVBoxLayout>
 
 namespace {
@@ -27,9 +31,6 @@ constexpr qreal topMargin = 30;
 constexpr qreal dayWidth = 112;
 constexpr qreal minuteHeight = 0.65;
 
-// We only ask for a start time, so every class is drawn this long.
-constexpr int classMinutes = 100;
-
 int minutesAfterMidnight(const QTime &time)
 {
     return time.hour() * 60 + time.minute();
@@ -38,34 +39,6 @@ int minutesAfterMidnight(const QTime &time)
 QString displayTime(int minutes)
 {
     return QTime(minutes / 60, minutes % 60).toString("h:mm AP");
-}
-
-QStringList parseDays(const QString &text)
-{
-    static const QRegularExpression pattern("Th|Sa|Su|M|T|W|F");
-
-    QStringList entered;
-    QString consumed;
-    auto matches = pattern.globalMatch(text);
-
-    while (matches.hasNext()) {
-        const QString day = matches.next().captured();
-        consumed += day;
-        entered.append(day);
-    }
-
-    if (consumed != text) {
-        return {};
-    }
-
-    // Use the same day order as the database, for example TTh or MW.
-    QStringList ordered;
-    for (const QString &day : weekDays) {
-        if (entered.contains(day)) {
-            ordered.append(day);
-        }
-    }
-    return ordered;
 }
 
 } // namespace
@@ -79,7 +52,7 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     selectedTypes(selectedTypes)
 {
     setWindowTitle("BMCC Schedule Preview");
-    resize(980, 720);
+    resize(980, 780);
 
     auto *layout = new QVBoxLayout(this);
 
@@ -90,23 +63,71 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     layout->addWidget(heading);
 
     auto *instructions = new QLabel(
-        "Enter one class per line: course, days, start time. "
-        "Use 24-hour times. For an asynchronous class, enter course, Async.",
+        "Enter a class, pick its days and times, then click Add Class.",
         this);
-    instructions->setWordWrap(true);
     layout->addWidget(instructions);
 
-    input = new QPlainTextEdit(this);
-    input->setMaximumHeight(110);
-    input->setPlaceholderText(
-        "CSC350, MW, 19:40\n"
-        "CSC215, TTh, 19:00\n"
-        "CIS395, MW, 11:30\n"
-        "ENG201, Async");
-    layout->addWidget(input);
+    // The same kind of inputs as the search screen
+    auto *form = new QFormLayout();
+    form->setLabelAlignment(Qt::AlignRight);
 
-    auto *previewButton = new QPushButton("Preview and Predict", this);
-    layout->addWidget(previewButton);
+    courseInput = new QLineEdit(this);
+    courseInput->setPlaceholderText("e.g. CSC211");
+    courseInput->setMaxLength(10);
+    courseInput->setMaximumWidth(200);
+    form->addRow("Course number:", courseInput);
+
+    auto *daysLayout = new QHBoxLayout();
+
+    for (const QString &day : QStringList{"M", "T", "W", "Th", "F"}) {
+        auto *box = new QPushButton(day, this);
+        box->setCheckable(true);
+        box->setAutoDefault(false);
+        box->setFixedSize(45, 35);
+        box->setStyleSheet(
+            "QPushButton {"
+            "border: 1px solid gray;"
+            "border-radius: 6px;"
+            "}"
+            "QPushButton:checked {"
+            "background-color: #2563eb;"
+            "color: white;"
+            "}");
+
+        dayBoxes.push_back(box);
+        daysLayout->addWidget(box);
+    }
+
+    daysLayout->addStretch();
+    form->addRow("Meeting days:", daysLayout);
+
+    startInput = new QTimeEdit(QTime(10, 0), this);
+    startInput->setDisplayFormat("h:mm AP");
+    startInput->setMaximumWidth(200);
+    form->addRow("Start time:", startInput);
+
+    endInput = new QTimeEdit(QTime(11, 40), this);
+    endInput->setDisplayFormat("h:mm AP");
+    endInput->setMaximumWidth(200);
+    form->addRow("End time:", endInput);
+
+    onlineBox = new QCheckBox("Online, no meeting time", this);
+    form->addRow("", onlineBox);
+
+    layout->addLayout(form);
+
+    auto *buttonLayout = new QHBoxLayout();
+
+    auto *addButton = new QPushButton("Add Class", this);
+    addButton->setDefault(true);
+
+    auto *clearButton = new QPushButton("Clear", this);
+    clearButton->setAutoDefault(false);
+
+    buttonLayout->addWidget(addButton);
+    buttonLayout->addWidget(clearButton);
+    buttonLayout->addStretch();
+    layout->addLayout(buttonLayout);
 
     status = new QLabel(this);
     status->setWordWrap(true);
@@ -126,8 +147,19 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     results->setAlternatingRowColors(true);
     layout->addWidget(results, 2);
 
-    connect(previewButton, &QPushButton::clicked,
-            this, &SchedulePreview::updatePreview);
+    connect(addButton, &QPushButton::clicked,
+            this, &SchedulePreview::addClass);
+    connect(clearButton, &QPushButton::clicked,
+            this, &SchedulePreview::clearClasses);
+
+    // An online class has no days or times to pick
+    connect(onlineBox, &QCheckBox::toggled, this, [this](bool online) {
+        for (QPushButton *box : dayBoxes) {
+            box->setEnabled(!online);
+        }
+        startInput->setEnabled(!online);
+        endInput->setEnabled(!online);
+    });
 
     drawWeek();
 }
@@ -165,82 +197,106 @@ void SchedulePreview::drawWeek()
     }
 }
 
+void SchedulePreview::addClass()
+{
+    const QString course = courseInput->text().trimmed().toUpper().remove(' ');
+
+    if (course.isEmpty()) {
+        QMessageBox::warning(this, "Missing course",
+                             "Please enter a course number, like CSC211.");
+        courseInput->setFocus();
+        return;
+    }
+
+    PlannedClass planned{course, {}, 0, 0};
+
+    if (!onlineBox->isChecked()) {
+        for (QPushButton *box : dayBoxes) {
+            if (box->isChecked()) {
+                planned.days.append(box->text());
+            }
+        }
+
+        if (planned.days.isEmpty()) {
+            QMessageBox::warning(this, "Missing days",
+                                 "Please check at least one meeting day.");
+            return;
+        }
+
+        planned.startTime = minutesAfterMidnight(startInput->time());
+        planned.endTime = minutesAfterMidnight(endInput->time());
+
+        if (planned.endTime <= planned.startTime) {
+            QMessageBox::warning(this, "Check the times",
+                                 "The end time must be after the start time.");
+            return;
+        }
+    }
+
+    classes.append(planned);
+    updatePreview();
+
+    // Get ready for the next class
+    courseInput->clear();
+    for (QPushButton *box : dayBoxes) {
+        box->setChecked(false);
+    }
+    onlineBox->setChecked(false);
+    courseInput->setFocus();
+}
+
+void SchedulePreview::clearClasses()
+{
+    classes.clear();
+    updatePreview();
+    courseInput->setFocus();
+}
+
 void SchedulePreview::updatePreview()
 {
     drawWeek();
     results->setRowCount(0);
 
-    QStringList invalidLines;
     int earliestStart = 1440;
-    const QStringList lines = input->toPlainText().split('\n');
 
-    for (int index = 0; index < lines.size(); ++index) {
-        const QString line = lines.at(index).trimmed();
+    for (const PlannedClass &item : classes) {
 
-        if (line.isEmpty()) {
-            continue;
-        }
-
-        QStringList fields = line.split(',');
-        for (QString &field : fields) {
-            field = field.trimmed();
-        }
-
-        const QString course = fields.first().toUpper().remove(' ');
-        const bool asynchronous =
-            fields.size() == 2 &&
-            fields.at(1).compare("Async", Qt::CaseInsensitive) == 0;
-
-        if (!course.isEmpty() && asynchronous) {
-            addResult(course, "Online Asynchronous", "—",
+        if (item.days.isEmpty()) {
+            addResult(item.course, "Online Asynchronous", "—",
                       "No scheduled time for historical comparison.");
             continue;
         }
 
-        if (course.isEmpty() || fields.size() != 3) {
-            invalidLines.append(QString::number(index + 1));
-            continue;
-        }
+        earliestStart = qMin(earliestStart, item.startTime);
 
-        const QStringList days = parseDays(fields.at(1));
-        const QTime start = QTime::fromString(fields.at(2), "HH:mm");
+        const QString dayCode = item.days.join("");
+        const QString planned = dayCode + " · " + displayTime(item.startTime)
+                                + " – " + displayTime(item.endTime);
 
-        if (days.isEmpty() || !start.isValid()) {
-            invalidLines.append(QString::number(index + 1));
-            continue;
-        }
-
-        const int startMinutes = minutesAfterMidnight(start);
-        const int endMinutes = qMin(startMinutes + classMinutes, 1440);
-        earliestStart = qMin(earliestStart, startMinutes);
-
-        const QString dayCode = days.join("");
-        const QString planned = dayCode + " · " + start.toString("h:mm AP");
-
-        const qreal y = topMargin + startMinutes * minuteHeight;
-        const qreal height = (endMinutes - startMinutes) * minuteHeight;
+        const qreal y = topMargin + item.startTime * minuteHeight;
+        const qreal height = (item.endTime - item.startTime) * minuteHeight;
         const QColor color = QColor::fromHsv(
-            static_cast<int>(qHash(course) % 360), 125, 225);
+            static_cast<int>(qHash(item.course) % 360), 125, 225);
 
-        for (const QString &day : days) {
+        for (const QString &day : item.days) {
             const qreal x = leftMargin + weekDays.indexOf(day) * dayWidth;
 
             auto *block = scene->addRect(
                 x + 2, y, dayWidth - 4, height,
                 QPen(Qt::NoPen), QBrush(color));
-            block->setToolTip(course + "\n" + planned);
+            block->setToolTip(item.course + "\n" + planned);
 
-            auto *label = scene->addText(course);
+            auto *label = scene->addText(item.course);
             label->setDefaultTextColor(Qt::black);
             label->setPos(x + 5, y);
             label->setToolTip(block->toolTip());
         }
 
         const auto candidates = Database::searchSections(
-            course, dayCode, startMinutes, historySemester, selectedTypes);
+            item.course, dayCode, item.startTime, historySemester, selectedTypes);
 
         if (candidates.empty()) {
-            addResult(course, planned, "—",
+            addResult(item.course, planned, "—",
                       "No eligible section returned for " + historySemester);
             continue;
         }
@@ -248,18 +304,13 @@ void SchedulePreview::updatePreview()
         const CourseSection &best = candidates.front();
         const QString evidence = QString("%1 · %2 · %3 · %4 min off")
                                      .arg(best.semester, best.days, displayTime(best.startTime))
-                                     .arg(qAbs(best.startTime - startMinutes));
+                                     .arg(qAbs(best.startTime - item.startTime));
 
-        addResult(course, planned, best.instructor, evidence);
+        addResult(item.course, planned, best.instructor, evidence);
     }
 
     results->resizeRowsToContents();
-
-    QString message = QString("Classes previewed: %1.").arg(results->rowCount());
-    if (!invalidLines.isEmpty()) {
-        message += " Check the format on line(s) " + invalidLines.join(", ") + ".";
-    }
-    status->setText(message);
+    status->setText(QString("Classes previewed: %1.").arg(results->rowCount()));
 
     if (earliestStart < 1440) {
         const qreal firstClassY = topMargin + earliestStart * minuteHeight;
