@@ -28,7 +28,7 @@ MainWindow::MainWindow(QWidget *parent)
 void MainWindow::buildInterface()
 {
     setWindowTitle("Join Link");
-    resize(760, 560);
+    resize(1040, 560);
 
     QWidget *central = new QWidget(this);
 
@@ -182,13 +182,13 @@ void MainWindow::buildInterface()
     mainLayout->addLayout(buttonLayout);
 
     //Results Table
-    resultsTable = new QTableWidget(0, 5, central);
+    resultsTable = new QTableWidget(0, 6, central);
 
     resultsTable->setHorizontalHeaderLabels({
         "Instructor",
         "Semester",
         "Days",
-        "Start Time",
+        "Start Time", "End Time",
         "Match"
     });
 
@@ -430,6 +430,10 @@ void MainWindow::showResults(
             new QTableWidgetItem(formatTime(s.startTime)));
 
         resultsTable->setItem(
-            row, 4, new QTableWidgetItem(match));
+            row, 4,
+            new QTableWidgetItem(formatTime(s.endTime)));
+
+        resultsTable->setItem(
+            row, 5, new QTableWidgetItem(match));
     }
 }

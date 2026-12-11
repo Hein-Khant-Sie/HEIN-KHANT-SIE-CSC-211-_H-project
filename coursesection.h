@@ -8,9 +8,9 @@ class CourseSection
 {
 public:
     CourseSection(const QString &course, const QString &instructor,
-                  const QString &semester, const QString &days, int startTime)
+                  const QString &semester, const QString &days, int startTime, int endTime)
         : course(course), instructor(instructor), semester(semester),
-          days(days), startTime(startTime)
+          days(days), startTime(startTime), endTime(endTime)
     {
     }
 
@@ -19,7 +19,7 @@ public:
     QString semester;
     QString days;
     QString instructiontype;
-    int startTime;
+    int startTime, endTime;
 };
 
 #endif

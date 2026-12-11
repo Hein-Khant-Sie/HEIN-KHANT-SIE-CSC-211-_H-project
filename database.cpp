@@ -91,7 +91,7 @@ std::vector<CourseSection> Database::searchSections(
     QSqlQuery query(QSqlDatabase::database());
 
     QString sql =(
-        "SELECT course_code, instructor, semester, days, start_time "
+        "SELECT course_code, instructor, semester, days, start_time, end_time "
         "FROM sections "
         "WHERE course_code = ? "
         "AND semester = ? "
@@ -136,7 +136,7 @@ std::vector<CourseSection> Database::searchSections(
                 query.value(1).toString(),
                 query.value(2).toString(),
                 query.value(3).toString(),
-                query.value(4).toInt()
+                query.value(4).toInt(), query.value(5).toInt()
                 )
             );
     }
