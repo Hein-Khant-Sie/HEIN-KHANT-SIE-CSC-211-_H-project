@@ -29,6 +29,9 @@ private:
 
     void addClass();
     void clearClasses();
+    void deleteClass(int index);
+    void loadSchedule();
+    void saveSchedule();
     void updatePreview();
     void drawWeek();
     void addResult(const QString &course,
@@ -40,6 +43,7 @@ private:
     QStringList selectedTypes;
 
     QList<PlannedClass> classes;
+    QString scheduleFile;   // where the schedule is saved
 
     QLineEdit *courseInput;
     QList<QPushButton *> dayBoxes;

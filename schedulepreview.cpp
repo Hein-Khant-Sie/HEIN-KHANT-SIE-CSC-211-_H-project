@@ -5,6 +5,8 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QColor>
+#include <QDir>
+#include <QFile>
 #include <QFormLayout>
 #include <QGraphicsScene>
 #include <QGraphicsTextItem>
@@ -16,9 +18,12 @@
 #include <QMessageBox>
 #include <QPen>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTableWidget>
+#include <QTextStream>
 #include <QTime>
 #include <QTimeEdit>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -63,7 +68,8 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     layout->addWidget(heading);
 
     auto *instructions = new QLabel(
-        "Enter a class, pick its days and times, then click Add Class.",
+        "Enter a class, pick its days and times, then click Add Class. "
+        "Your schedule is saved automatically.",
         this);
     layout->addWidget(instructions);
 
@@ -121,7 +127,7 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     auto *addButton = new QPushButton("Add Class", this);
     addButton->setDefault(true);
 
-    auto *clearButton = new QPushButton("Clear", this);
+    auto *clearButton = new QPushButton("Clear All", this);
     clearButton->setAutoDefault(false);
 
     buttonLayout->addWidget(addButton);
@@ -137,9 +143,9 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     calendar = new QGraphicsView(scene, this);
     layout->addWidget(calendar, 3);
 
-    results = new QTableWidget(0, 4, this);
+    results = new QTableWidget(0, 5, this);
     results->setHorizontalHeaderLabels({
-        "Course", "Planned meetings", "Likely instructor", "Historical evidence"
+        "Course", "Planned meetings", "Likely instructor", "Historical evidence", ""
     });
     results->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     results->verticalHeader()->setVisible(false);
@@ -161,7 +167,16 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
         endInput->setEnabled(!online);
     });
 
-    drawWeek();
+    // Each semester has its own saved file
+    const QString folder =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(folder);
+    scheduleFile = folder + "/schedule " + targetSemester + ".txt";
+
+    loadSchedule();
+
+    // Draw after the window appears, so the table rows get the right height
+    QTimer::singleShot(0, this, [this] { updatePreview(); });
 }
 
 void SchedulePreview::drawWeek()
@@ -234,6 +249,7 @@ void SchedulePreview::addClass()
     }
 
     classes.append(planned);
+    saveSchedule();
     updatePreview();
 
     // Get ready for the next class
@@ -248,8 +264,59 @@ void SchedulePreview::addClass()
 void SchedulePreview::clearClasses()
 {
     classes.clear();
+    saveSchedule();
     updatePreview();
     courseInput->setFocus();
+}
+
+// One entry holds every day of a class, so this removes all of them
+void SchedulePreview::deleteClass(int index)
+{
+    classes.removeAt(index);
+    saveSchedule();
+    updatePreview();
+}
+
+// File input: read one class per line
+void SchedulePreview::loadSchedule()
+{
+    QFile file(scheduleFile);
+
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return;     // nothing has been saved yet
+    }
+
+    QTextStream in(&file);
+
+    while (!in.atEnd()) {
+        const QStringList parts = in.readLine().split('\t');
+
+        if (parts.size() == 4) {
+            classes.append({parts[0],
+                            parts[1].split(' ', Qt::SkipEmptyParts),
+                            parts[2].toInt(),
+                            parts[3].toInt()});
+        }
+    }
+}
+
+// File output: write one class per line
+void SchedulePreview::saveSchedule()
+{
+    QFile file(scheduleFile);
+
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, "Not saved",
+                             "Your schedule could not be saved.");
+        return;
+    }
+
+    QTextStream out(&file);
+
+    for (const PlannedClass &item : classes) {
+        out << item.course << '\t' << item.days.join(' ') << '\t'
+            << item.startTime << '\t' << item.endTime << '\n';
+    }
 }
 
 void SchedulePreview::updatePreview()
@@ -307,6 +374,15 @@ void SchedulePreview::updatePreview()
                                      .arg(qAbs(best.startTime - item.startTime));
 
         addResult(item.course, planned, best.instructor, evidence);
+    }
+
+    // Row number matches the class number, so each button knows what to delete
+    for (int row = 0; row < results->rowCount(); ++row) {
+        auto *deleteButton = new QPushButton("Delete");
+        deleteButton->setAutoDefault(false);
+        connect(deleteButton, &QPushButton::clicked, this,
+                [this, row] { deleteClass(row); });
+        results->setCellWidget(row, 4, deleteButton);
     }
 
     results->resizeRowsToContents();
