@@ -27,7 +27,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 void MainWindow::buildInterface()
 {
-    setWindowTitle("BMCC Instructor Predictor");
+    setWindowTitle("Join Link");
     resize(760, 560);
 
     QWidget *central = new QWidget(this);
@@ -38,7 +38,7 @@ void MainWindow::buildInterface()
 
 
     QLabel *title = new QLabel(
-        "BMCC Instructor Predictor", central);
+        "Join Link", central);
 
 
     QFont titleFont = title->font();
