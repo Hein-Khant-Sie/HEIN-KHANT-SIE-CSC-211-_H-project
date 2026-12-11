@@ -27,6 +27,9 @@ constexpr qreal topMargin = 30;
 constexpr qreal dayWidth = 112;
 constexpr qreal minuteHeight = 0.65;
 
+// We only ask for a start time, so every class is drawn this long.
+constexpr int classMinutes = 100;
+
 int minutesAfterMidnight(const QTime &time)
 {
     return time.hour() * 60 + time.minute();
@@ -87,7 +90,7 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     layout->addWidget(heading);
 
     auto *instructions = new QLabel(
-        "Enter one class per line: course, days, start, end. "
+        "Enter one class per line: course, days, start time. "
         "Use 24-hour times. For an asynchronous class, enter course, Async.",
         this);
     instructions->setWordWrap(true);
@@ -96,9 +99,9 @@ SchedulePreview::SchedulePreview(const QString &targetSemester,
     input = new QPlainTextEdit(this);
     input->setMaximumHeight(110);
     input->setPlaceholderText(
-        "CSC350, MW, 19:40, 21:55\n"
-        "CSC215, TTh, 19:00, 20:40\n"
-        "CIS395, MW, 11:30, 13:45\n"
+        "CSC350, MW, 19:40\n"
+        "CSC215, TTh, 19:00\n"
+        "CIS395, MW, 11:30\n"
         "ENG201, Async");
     layout->addWidget(input);
 
@@ -194,28 +197,25 @@ void SchedulePreview::updatePreview()
             continue;
         }
 
-        if (course.isEmpty() || fields.size() != 4) {
+        if (course.isEmpty() || fields.size() != 3) {
             invalidLines.append(QString::number(index + 1));
             continue;
         }
 
         const QStringList days = parseDays(fields.at(1));
         const QTime start = QTime::fromString(fields.at(2), "HH:mm");
-        const QTime end = QTime::fromString(fields.at(3), "HH:mm");
 
-        if (days.isEmpty() || !start.isValid() || !end.isValid() || start >= end) {
+        if (days.isEmpty() || !start.isValid()) {
             invalidLines.append(QString::number(index + 1));
             continue;
         }
 
         const int startMinutes = minutesAfterMidnight(start);
-        const int endMinutes = minutesAfterMidnight(end);
+        const int endMinutes = qMin(startMinutes + classMinutes, 1440);
         earliestStart = qMin(earliestStart, startMinutes);
 
         const QString dayCode = days.join("");
-        const QString timeRange =
-            start.toString("h:mm AP") + " – " + end.toString("h:mm AP");
-        const QString planned = dayCode + " · " + timeRange;
+        const QString planned = dayCode + " · " + start.toString("h:mm AP");
 
         const qreal y = topMargin + startMinutes * minuteHeight;
         const qreal height = (endMinutes - startMinutes) * minuteHeight;
